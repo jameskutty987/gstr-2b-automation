@@ -1,0 +1,1104 @@
+hey bud im back with new automation work we have already done gstr 3b and gstr 2b automation now we are going to do gstr 2b automation from json files 
+i need to do that and then combine all three into one webapp and host it as a free website which could be usable for every person  for free
+i will attach a json of 2b,
+what i need is summary of each month details with separation of b2b exp, exports, rcm appearing in 2b (should not be included in b2b exp), ammentments, and all data in 2b in summarised format in specific format i give
+i should also be able to download all the bills of the specific option i select,
+if selected b2b ---> 2 option dropdown box appear--> summary , bills
+there shoud be option too download selected report in excel format
+and also another option ' xml to import to tally' --> this will have the xml code which can be after download can be imported to tally , parties name will be created as per name in 2b docs
+i will also provide the working code of converting code of gstr 1 and you can refer it to make this , 
+code:
+
+const SUPABASE_URL = "https://moiachsmjjlxbdtctptm.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1vaWFjaHNtampseGJkdGN0cHRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwODgxMzEsImV4cCI6MjA5MjY2NDEzMX0.x5CGIXOnWogv_BpSJNgXypn_iELFan8NSw4ZXwSBftY";
+const { createClient } = supabase;
+const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const escapeXml = (value) => String(value ?? '').replace(/[<>&'"]/g, ch => ({
+    '<': '&lt;',
+    '>': '&gt;',
+    '&': '&amp;',
+    "'": '&apos;',
+    '"': '&quot;'
+}[ch]));
+
+function formatMonthLabel(fp) {
+    if (!fp || fp.length !== 6) return 'Unknown Month';
+    const m = parseInt(fp.substring(0, 2), 10);
+    const y = parseInt(fp.substring(2), 10);
+    return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function getFY(fp) {
+    if (!fp || fp.length !== 6) return 'Unknown';
+    const m = parseInt(fp.substring(0, 2), 10);
+    const y = parseInt(fp.substring(2), 10);
+    return (m >= 4) ? `${y}-${y + 1}` : `${y - 1}-${y}`;
+}
+
+function getLastDayOfPeriod(fp) {
+    if (!fp || fp.length !== 6) return { tally: '', display: '' };
+    const m = parseInt(fp.substring(0, 2), 10);
+    const y = parseInt(fp.substring(2), 10);
+    const lastDay = new Date(y, m, 0).getDate();
+    return {
+        tally: `${y}${String(m).padStart(2, '0')}${String(lastDay).padStart(2, '0')}`,
+        display: `${String(lastDay).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`
+    };
+}
+
+function formatDates(dateStr, fp) {
+    const fallback = getLastDayOfPeriod(fp);
+    if (!dateStr || !dateStr.trim()) return fallback;
+
+    const raw = dateStr.trim();
+    const parts = raw.split(/[-/]/);
+    if (parts.length !== 3) return fallback;
+
+    let d, m, y;
+    if (parts[0].length === 4) {
+        y = parts[0];
+        m = parts[1];
+        d = parts[2];
+    } else {
+        d = parts[0];
+        m = parts[1];
+        y = parts[2];
+    }
+
+    d = String(parseInt(d, 10)).padStart(2, '0');
+    m = String(parseInt(m, 10)).padStart(2, '0');
+    y = String(y).length === 2 ? `20${y}` : String(y);
+
+    if (!/^\\d{4}$/.test(y) || !/^\\d{2}$/.test(m) || !/^\\d{2}$/.test(d)) return fallback;
+
+    const dt = new Date(`${y}-${m}-${d}T00:00:00`);
+    if (isNaN(dt.getTime())) return fallback;
+
+    return {
+        tally: `${y}${m}${d}`,
+        display: `${d}-${m}-${y}`
+    };
+}
+
+function sortMonthLabelsFY(labels) {
+    return labels.sort((a, b) => new Date(a) - new Date(b));
+}
+
+async function ensureAuthenticated() {
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) throw new Error(error.message);
+    if (!data || !data.session) throw new Error('No active login session found.');
+    return data.session;
+}
+
+async function fetchNameMapForGSTINs(gstins) {
+    const cleaned = [...new Set(
+        (gstins || [])
+            .map(g => String(g || '').trim().toUpperCase())
+            .filter(g => g && g !== 'URP')
+    )];
+
+    if (!cleaned.length) return {};
+
+    await ensureAuthenticated();
+
+    const { data, error } = await supabaseClient
+        .from('gst_master')
+        .select('gstin, party_name')
+        .in('gstin', cleaned);
+
+    if (error) throw new Error(error.message);
+
+    const nameMap = {};
+    (data || []).forEach(row => {
+        const gstin = String(row.gstin || '').trim().toUpperCase();
+        const partyName = String(row.party_name || '').trim();
+        if (gstin && partyName) nameMap[gstin] = partyName;
+    });
+
+    return nameMap;
+}
+
+async function resolvePartyName(gstin, pos, nameMap = {}) {
+    const cleanGSTIN = String(gstin || '').trim().toUpperCase();
+    if (cleanGSTIN && nameMap[cleanGSTIN]) return nameMap[cleanGSTIN];
+    return cleanGSTIN ? `Customer - ${cleanGSTIN}` : `B2C Customer - ${pos}`;
+}
+
+let globalDataByMonth = {};
+let globalFY = null;
+
+function round2(n) {
+    return +(Number(n || 0).toFixed(2));
+}
+
+function getAllUsedGSTINs() {
+    const set = new Set();
+    Object.values(globalDataByMonth).forEach(rows => {
+        rows.forEach(t => {
+            if (t.GSTIN && t.GSTIN !== 'URP') {
+                set.add(String(t.GSTIN).trim().toUpperCase());
+            }
+        });
+    });
+    return [...set];
+}
+
+function getMissingGSTINs() {
+    const missing = new Set();
+    Object.values(globalDataByMonth).forEach(rows => {
+        rows.forEach(t => {
+            if (t.GSTIN && t.GSTIN !== 'URP' && String(t.PartyName || '').startsWith('Customer - ')) {
+                missing.add(String(t.GSTIN).trim().toUpperCase());
+            }
+        });
+    });
+    return [...missing].sort();
+}
+
+function updateMissingBox() {
+    document.getElementById('missingGstinBox').value = getMissingGSTINs().join('\\n');
+}
+
+async function refreshNamesFromDB() {
+    const gstins = getAllUsedGSTINs();
+    if (!gstins.length) {
+        updateMissingBox();
+        renderView();
+        return;
+    }
+
+    const nameMap = await fetchNameMapForGSTINs(gstins);
+
+    Object.keys(globalDataByMonth).forEach(month => {
+        globalDataByMonth[month] = globalDataByMonth[month].map(t => {
+            const cleanGSTIN = String(t.GSTIN || '').trim().toUpperCase();
+            if (cleanGSTIN && cleanGSTIN !== 'URP' && nameMap[cleanGSTIN]) {
+                return { ...t, PartyName: nameMap[cleanGSTIN] };
+            }
+            return t;
+        });
+    });
+
+    updateMissingBox();
+    renderView();
+}
+
+async function saveMappingsToSupabase(rows) {
+    await ensureAuthenticated();
+
+    const cleaned = rows
+        .map(r => ({
+            gstin: String(r.gstin || '').trim().toUpperCase(),
+            party_name: String(r.party_name || '').trim()
+        }))
+        .filter(r => r.gstin.length === 15 && r.party_name);
+
+    if (!cleaned.length) throw new Error('No valid GSTIN and Party Name rows found.');
+
+    const { error } = await supabaseClient
+        .from('gst_master')
+        .upsert(cleaned, { onConflict: 'gstin' });
+
+    if (error) throw new Error(error.message);
+}
+
+async function savePastedNames() {
+    const text = document.getElementById('gstNamePasteBox').value.trim();
+    if (!text) throw new Error('Paste GSTIN,PartyName rows first.');
+
+    const lines = text.split(/\\r?\\n/).map(x => x.trim()).filter(Boolean);
+    const rows = [];
+
+    lines.forEach(line => {
+        const idx = line.indexOf(',');
+        if (idx === -1) return;
+        rows.push({
+            gstin: line.slice(0, idx).trim(),
+            party_name: line.slice(idx + 1).trim()
+        });
+    });
+
+    await saveMappingsToSupabase(rows);
+    await refreshNamesFromDB();
+}
+
+async function importNamesFile(file) {
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, { type: 'array' });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const jsonRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+    const rows = jsonRows.map(row => {
+        const normalized = {};
+        Object.keys(row).forEach(k => {
+            normalized[String(k).trim().toLowerCase()] = row[k];
+        });
+        return {
+            gstin: normalized.gstin || normalized['gst no'] || normalized['gst number'] || normalized['gstin number'] || '',
+            party_name: normalized.party_name || normalized['party name'] || normalized.name || normalized['legal name'] || normalized['trade name'] || ''
+        };
+    });
+
+    await saveMappingsToSupabase(rows);
+    await refreshNamesFromDB();
+}
+
+async function processGSTR1Files(files) {
+    globalDataByMonth = {};
+    globalFY = null;
+
+    const parsedFiles = [];
+
+    for (const file of files) {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const period = data.fp || '000000';
+
+        const currentFY = getFY(period);
+        if (globalFY === null) {
+            globalFY = currentFY;
+        } else if (globalFY !== currentFY && currentFY !== 'Unknown') {
+            throw new Error(`CRITICAL ERROR: Data spans multiple Financial Years (${globalFY} vs ${currentFY}). Please upload files for a single FY only.`);
+        }
+
+        parsedFiles.push(data);
+    }
+
+    const allGSTINs = [];
+    parsedFiles.forEach(data => {
+        (data.b2b || []).forEach(party => {
+            if (party.ctin) allGSTINs.push(String(party.ctin).trim().toUpperCase());
+        });
+    });
+
+    let nameMap = {};
+    try {
+        nameMap = await fetchNameMapForGSTINs(allGSTINs);
+    } catch (e) {
+        console.warn('Name fetch skipped:', e.message);
+    }
+
+    for (const data of parsedFiles) {
+        const period = data.fp || '000000';
+        const currentFY = getFY(period);
+        const monthLabel = formatMonthLabel(period);
+
+        if (!globalDataByMonth[monthLabel]) globalDataByMonth[monthLabel] = [];
+
+        if (data.b2b) {
+            for (const party of data.b2b) {
+                const partyName = await resolvePartyName(party.ctin, null, nameMap);
+                for (const inv of (party.inv || [])) {
+                    let tx = 0, cg = 0, sg = 0, ig = 0;
+                    (inv.itms || []).forEach(itm => {
+                        const det = itm.itm_det || {};
+                        tx += parseFloat(det.txval || 0);
+                        cg += parseFloat(det.camt || 0);
+                        sg += parseFloat(det.samt || 0);
+                        ig += parseFloat(det.iamt || 0);
+                    });
+
+                    const dates = formatDates(inv.idt, period);
+                    globalDataByMonth[monthLabel].push({
+                        Month: monthLabel,
+                        FY: currentFY,
+                        Period: period,
+                        Type: 'B2B',
+                        PartyName: partyName,
+                        GSTIN: String(party.ctin || '').trim().toUpperCase(),
+                        Invoice: inv.inum || 'UNKNOWN',
+                        DisplayDate: dates.display,
+                        TallyDate: dates.tally,
+                        Taxable: tx,
+                        CGST: cg,
+                        SGST: sg,
+                        IGST: ig,
+                        Total: parseFloat(inv.val || (tx + cg + sg + ig))
+                    });
+                }
+            }
+        }
+
+        for (const item of (data.b2cl || data.b2bl || [])) {
+            const partyName = await resolvePartyName(null, item.pos || 'Unknown', nameMap);
+            for (const inv of (item.inv || [])) {
+                let tx = 0, cg = 0, sg = 0, ig = 0;
+                (inv.itms || []).forEach(itm => {
+                    const det = itm.itm_det || {};
+                    tx += parseFloat(det.txval || 0);
+                    cg += parseFloat(det.camt || 0);
+                    sg += parseFloat(det.samt || 0);
+                    ig += parseFloat(det.iamt || 0);
+                });
+
+                const dates = formatDates(inv.idt, period);
+                globalDataByMonth[monthLabel].push({
+                    Month: monthLabel,
+                    FY: currentFY,
+                    Period: period,
+                    Type: 'B2CL',
+                    PartyName: partyName,
+                    GSTIN: 'URP',
+                    Invoice: inv.inum || 'UNKNOWN',
+                    DisplayDate: dates.display,
+                    TallyDate: dates.tally,
+                    Taxable: tx,
+                    CGST: cg,
+                    SGST: sg,
+                    IGST: ig,
+                    Total: parseFloat(inv.val || (tx + cg + sg + ig))
+                });
+            }
+        }
+
+        (data.b2cs || []).forEach((b2cs, idx) => {
+            const pos = b2cs.pos || 'Unknown';
+            const tx = parseFloat(b2cs.txval || 0);
+            const cg = parseFloat(b2cs.camt || 0);
+            const sg = parseFloat(b2cs.samt || 0);
+            const ig = parseFloat(b2cs.iamt || 0);
+            const dates = getLastDayOfPeriod(period);
+
+            globalDataByMonth[monthLabel].push({
+                Month: monthLabel,
+                FY: currentFY,
+                Period: period,
+                Type: 'B2CS',
+                PartyName: `B2C Small - ${pos}`,
+                GSTIN: 'URP',
+                Invoice: `B2CS-${pos}-${period}-${idx + 1}`,
+                DisplayDate: dates.display,
+                TallyDate: dates.tally,
+                Taxable: tx,
+                CGST: cg,
+                SGST: sg,
+                IGST: ig,
+                Total: tx + cg + sg + ig
+            });
+        });
+    }
+
+    updateMissingBox();
+}
+
+function getAllTransactions() {
+    return sortMonthLabelsFY(Object.keys(globalDataByMonth)).flatMap(month => globalDataByMonth[month]);
+}
+
+function getConsolidatedSummaryRows(filterType = 'ALL') {
+    const rows = [];
+    const sortedMonths = sortMonthLabelsFY(Object.keys(globalDataByMonth));
+
+    sortedMonths.forEach(month => {
+        const txns = globalDataByMonth[month].filter(t => filterType === 'ALL' ? true : t.Type === filterType);
+        let taxable = 0, igst = 0, cgst = 0, sgst = 0, total = 0;
+        let b2b = 0, b2cl = 0, b2cs = 0;
+
+        txns.forEach(t => {
+            taxable += t.Taxable;
+            igst += t.IGST;
+            cgst += t.CGST;
+            sgst += t.SGST;
+            total += t.Total;
+            if (t.Type === 'B2B') b2b += t.Total;
+            if (t.Type === 'B2CL') b2cl += t.Total;
+            if (t.Type === 'B2CS') b2cs += t.Total;
+        });
+
+        rows.push({ Month: month, B2B: b2b, B2CL: b2cl, B2CS: b2cs, Taxable: taxable, IGST: igst, CGST: cgst, SGST: sgst, Total: total });
+    });
+
+    return rows;
+}
+
+const IGST_ALLOWED_RATES = [0, 5, 12, 18, 28];
+const GST_HALF_ALLOWED_RATES = [0, 2.5, 6, 9, 14];
+
+function formatRateLabel(rate) {
+    return Number.isInteger(rate) ? String(rate) : String(rate).replace(/\\.0$/, '');
+}
+
+function nearestAllowedRate(rate, allowedRates) {
+    let nearest = allowedRates[0];
+    let minDiff = Math.abs(rate - nearest);
+
+    for (const r of allowedRates) {
+        const diff = Math.abs(rate - r);
+        if (diff < minDiff) {
+            minDiff = diff;
+            nearest = r;
+        }
+    }
+
+    return { nearest, diff: minDiff };
+}
+
+function detectTaxBucket(taxAmount, taxable, allowedRates, ledgerPrefix) {
+    const amount = round2(taxAmount);
+    const base = Number(taxable || 0);
+
+    if (amount <= 0.001) {
+        return {
+            rate: 0,
+            rawRate: 0,
+            ledgerName: `${ledgerPrefix} 0% alc`,
+            amount
+        };
+    }
+
+    if (base <= 0.001) {
+        return {
+            rate: null,
+            rawRate: 0,
+            ledgerName: 'wrong% tax',
+            amount
+        };
+    }
+
+    const rawRate = (amount / base) * 100;
+    const { nearest, diff } = nearestAllowedRate(rawRate, allowedRates);
+
+    if (diff > 1) {
+        return {
+            rate: null,
+            rawRate,
+            ledgerName: 'wrong% tax',
+            amount
+        };
+    }
+
+    return {
+        rate: nearest,
+        rawRate,
+        ledgerName: `${ledgerPrefix} ${formatRateLabel(nearest)}% alc`,
+        amount
+    };
+}
+
+function buildNarration(igstInfo, cgstInfo, sgstInfo) {
+    const parts = [];
+
+    if (igstInfo && igstInfo.amount > 0.001) {
+        parts.push(`IGST ${formatRateLabel(igstInfo.rate ?? round2(igstInfo.rawRate))}%`);
+    }
+    if (cgstInfo && cgstInfo.amount > 0.001) {
+        parts.push(`CGST ${formatRateLabel(cgstInfo.rate ?? round2(cgstInfo.rawRate))}%`);
+    }
+    if (sgstInfo && sgstInfo.amount > 0.001) {
+        parts.push(`SGST ${formatRateLabel(sgstInfo.rate ?? round2(sgstInfo.rawRate))}%`);
+    }
+
+    return parts.join(' | ');
+}
+
+function addLedgerXml(ledgerName, parentName) {
+    return `<TALLYMESSAGE xmlns:UDF="TallyUDF"><LEDGER NAME="${escapeXml(ledgerName)}" ACTION="Create"><NAME.LIST TYPE="String"><NAME>${escapeXml(ledgerName)}</NAME></NAME.LIST><PARENT>${escapeXml(parentName)}</PARENT></LEDGER></TALLYMESSAGE>\\n`;
+}
+
+function getAdjustmentLedgerName(value) {
+    return Math.abs(Number(value || 0)) > 10 ? 'Output Adjustment alc' : 'Round Off alc';
+}
+
+function generateTallyXML(transactions) {
+    const uniqueLedgers = new Map();
+    const taxLedgers = new Set([
+        'Round Off alc',
+        'Output Adjustment alc',
+        'wrong% tax'
+    ]);
+
+    transactions.forEach(t => {
+        if (!uniqueLedgers.has(t.PartyName)) uniqueLedgers.set(t.PartyName, t.GSTIN);
+
+        const taxable = Number(t.Taxable || 0);
+        const igst = Number(t.IGST || 0);
+        const cgst = Number(t.CGST || 0);
+        const sgst = Number(t.SGST || 0);
+
+        const igstInfo = detectTaxBucket(igst, taxable, IGST_ALLOWED_RATES, 'Output IGST');
+        const cgstInfo = detectTaxBucket(cgst, taxable, GST_HALF_ALLOWED_RATES, 'Output CGST');
+        const sgstInfo = detectTaxBucket(sgst, taxable, GST_HALF_ALLOWED_RATES, 'Output SGST');
+
+        if (igst > 0.001) taxLedgers.add(igstInfo.ledgerName);
+        if (cgst > 0.001) taxLedgers.add(cgstInfo.ledgerName);
+        if (sgst > 0.001) taxLedgers.add(sgstInfo.ledgerName);
+    });
+
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>\\n<ENVELOPE>\\n<HEADER>\\n<VERSION>1</VERSION>\\n<TALLYREQUEST>Import</TALLYREQUEST>\\n<TYPE>Data</TYPE>\\n<ID>Vouchers</ID>\\n</HEADER>\\n<BODY>\\n<DATA>\\n`;
+
+    xml += addLedgerXml('Sales Account', 'Sales Accounts');
+
+    [...taxLedgers].forEach(name => {
+        xml += addLedgerXml(name, 'Duties & Taxes');
+    });
+
+    uniqueLedgers.forEach((gstin, name) => {
+        xml += `<TALLYMESSAGE xmlns:UDF="TallyUDF"><LEDGER NAME="${escapeXml(name)}" ACTION="Create"><NAME.LIST TYPE="String"><NAME>${escapeXml(name)}</NAME></NAME.LIST><PARENT>Sundry Debtors</PARENT>${gstin && gstin !== 'URP' ? `<PARTYGSTIN>${escapeXml(gstin)}</PARTYGSTIN>` : ''}<ISBILLWISEON>Yes</ISBILLWISEON></LEDGER></TALLYMESSAGE>\\n`;
+    });
+
+    transactions.forEach(t => {
+        const total = round2(t.Total || 0);
+        const taxable = round2(t.Taxable || 0);
+        let igst = round2(t.IGST || 0);
+        let cgst = round2(t.CGST || 0);
+        let sgst = round2(t.SGST || 0);
+
+        let initialBalanceAdjustment = 0;
+
+        if (cgst > 0 && sgst > 0 && Math.abs(cgst - sgst) > 0.001) {
+            if (cgst >= sgst) {
+                sgst = cgst;
+            } else {
+                cgst = sgst;
+            }
+            initialBalanceAdjustment = round2(total - (taxable + igst + cgst + sgst));
+        }
+
+        const igstInfo = detectTaxBucket(igst, taxable, IGST_ALLOWED_RATES, 'Output IGST');
+        const cgstInfo = detectTaxBucket(cgst, taxable, GST_HALF_ALLOWED_RATES, 'Output CGST');
+        const sgstInfo = detectTaxBucket(sgst, taxable, GST_HALF_ALLOWED_RATES, 'Output SGST');
+
+        const creditedBeforeFinal = round2(taxable + igst + cgst + sgst + initialBalanceAdjustment);
+        const finalBalanceAdjustment = round2(total - creditedBeforeFinal);
+
+        const narration = buildNarration(igstInfo, cgstInfo, sgstInfo);
+        const totalStr = total.toFixed(2);
+        const taxableStr = taxable.toFixed(2);
+        const voucherDate = /^[0-9]{8}$/.test(String(t.TallyDate || '')) ? String(t.TallyDate) : getLastDayOfPeriod(t.Period).tally;
+
+        xml += `<TALLYMESSAGE xmlns:UDF="TallyUDF">\\n`;
+        xml += `<VOUCHER VCHTYPE="Sales" ACTION="Create" OBJVIEW="Accounting Voucher View">\\n`;
+        xml += `<DATE>${voucherDate}</DATE>\\n`;
+        xml += `<VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>\\n`;
+        xml += `<VOUCHERNUMBER>${escapeXml(t.Invoice)}</VOUCHERNUMBER>\\n`;
+        xml += `<PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>\\n`;
+        xml += `<ISINVOICE>No</ISINVOICE>\\n`;
+        xml += `<PARTYLEDGERNAME>${escapeXml(t.PartyName)}</PARTYLEDGERNAME>\\n`;
+        xml += `<NARRATION>${escapeXml(narration)}</NARRATION>\\n`;
+
+        xml += `<LEDGERENTRIES.LIST>\\n`;
+        xml += `<LEDGERNAME>${escapeXml(t.PartyName)}</LEDGERNAME>\\n`;
+        xml += `<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>\\n`;
+        xml += `<ISPARTYLEDGER>Yes</ISPARTYLEDGER>\\n`;
+        xml += `<ISLASTDEEMEDPOSITIVE>Yes</ISLASTDEEMEDPOSITIVE>\\n`;
+        xml += `<AMOUNT>-${totalStr}</AMOUNT>\\n`;
+        xml += `<BILLALLOCATIONS.LIST>\\n<NAME>${escapeXml(t.Invoice)}</NAME>\\n<BILLTYPE>New Ref</BILLTYPE>\\n<AMOUNT>-${totalStr}</AMOUNT>\\n</BILLALLOCATIONS.LIST>\\n`;
+        xml += `</LEDGERENTRIES.LIST>\\n`;
+
+        xml += `<LEDGERENTRIES.LIST>\\n<LEDGERNAME>Sales Account</LEDGERNAME>\\n<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>\\n<AMOUNT>${taxableStr}</AMOUNT>\\n</LEDGERENTRIES.LIST>\\n`;
+
+        if (igst > 0.001) {
+            xml += `<LEDGERENTRIES.LIST>\\n<LEDGERNAME>${escapeXml(igstInfo.ledgerName)}</LEDGERNAME>\\n<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>\\n<AMOUNT>${igst.toFixed(2)}</AMOUNT>\\n</LEDGERENTRIES.LIST>\\n`;
+        }
+
+        if (cgst > 0.001) {
+            xml += `<LEDGERENTRIES.LIST>\\n<LEDGERNAME>${escapeXml(cgstInfo.ledgerName)}</LEDGERNAME>\\n<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>\\n<AMOUNT>${cgst.toFixed(2)}</AMOUNT>\\n</LEDGERENTRIES.LIST>\\n`;
+        }
+
+        if (sgst > 0.001) {
+            xml += `<LEDGERENTRIES.LIST>\\n<LEDGERNAME>${escapeXml(sgstInfo.ledgerName)}</LEDGERNAME>\\n<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>\\n<AMOUNT>${sgst.toFixed(2)}</AMOUNT>\\n</LEDGERENTRIES.LIST>\\n`;
+        }
+
+        if (Math.abs(initialBalanceAdjustment) > 0.001) {
+            const adjustmentLedger = getAdjustmentLedgerName(initialBalanceAdjustment);
+            xml += `<LEDGERENTRIES.LIST>\\n<LEDGERNAME>${escapeXml(adjustmentLedger)}</LEDGERNAME>\\n<ISDEEMEDPOSITIVE>${initialBalanceAdjustment < 0 ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE>\\n<AMOUNT>${initialBalanceAdjustment.toFixed(2)}</AMOUNT>\\n</LEDGERENTRIES.LIST>\\n`;
+        }
+
+        if (Math.abs(finalBalanceAdjustment) > 0.001) {
+            const adjustmentLedger = getAdjustmentLedgerName(finalBalanceAdjustment);
+            xml += `<LEDGERENTRIES.LIST>\\n<LEDGERNAME>${escapeXml(adjustmentLedger)}</LEDGERNAME>\\n<ISDEEMEDPOSITIVE>${finalBalanceAdjustment < 0 ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE>\\n<AMOUNT>${finalBalanceAdjustment.toFixed(2)}</AMOUNT>\\n</LEDGERENTRIES.LIST>\\n`;
+        }
+
+        xml += `</VOUCHER>\\n`;
+        xml += `</TALLYMESSAGE>\\n`;
+    });
+
+    xml += `</DATA>\\n</BODY>\\n</ENVELOPE>`;
+    return xml;
+}
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const monthSelector = document.getElementById('monthSelector');
+const typeSelector = document.getElementById('typeSelector');
+const typeLabel = document.getElementById('typeLabel');
+const controlsBar = document.getElementById('controlsBar');
+const resultsDiv = document.getElementById('results');
+const tableHead = document.getElementById('tableHead');
+const tableBody = document.getElementById('tableBody');
+const tableFooter = document.getElementById('tableFooter');
+const btnUnifiedXML = document.getElementById('btnUnifiedXML');
+const btnExcel = document.getElementById('btnExcel');
+const btnFullBillsExcel = document.getElementById('btnFullBillsExcel');
+const errorMsg = document.getElementById('errorMsg');
+const loadingIndicator = document.getElementById('loadingIndicator');
+
+const btnRefreshNames = document.getElementById('btnRefreshNames');
+const btnCopyMissing = document.getElementById('btnCopyMissing');
+const btnDownloadMissingExcel = document.getElementById('btnDownloadMissingExcel');
+const btnImportNames = document.getElementById('btnImportNames');
+const btnSavePastedNames = document.getElementById('btnSavePastedNames');
+const importNamesInput = document.getElementById('importNamesInput');
+
+function updateDropdown() {
+    monthSelector.innerHTML = '<option value="CONSOLIDATED">Consolidated (Whole FY)</option>';
+    const sortedMonths = sortMonthLabelsFY(Object.keys(globalDataByMonth));
+    sortedMonths.forEach(month => {
+        monthSelector.innerHTML += `<option value="${month}">${month}</option>`;
+    });
+    monthSelector.value = sortedMonths.length > 1 ? 'CONSOLIDATED' : (sortedMonths[0] || 'CONSOLIDATED');
+}
+
+function renderView() {
+    const selMonth = monthSelector.value;
+    const selType = typeSelector.value;
+
+    tableBody.innerHTML = '';
+    tableFooter.innerHTML = '';
+
+    if (selMonth === 'CONSOLIDATED') {
+        typeSelector.style.display = 'inline-block';
+        typeLabel.style.display = 'inline-block';
+
+        tableHead.innerHTML = `<tr><th>Month</th><th>B2B Total</th><th>B2C Large Total</th><th>B2C Small Total</th><th>Taxable Base</th><th>IGST</th><th>CGST</th><th>SGST</th><th>Grand Total</th></tr>`;
+
+        const rows = getConsolidatedSummaryRows(selType);
+        let gtB2B = 0, gtB2CL = 0, gtB2CS = 0, gtTax = 0, gtIG = 0, gtCG = 0, gtSG = 0, gtTotal = 0;
+
+        rows.forEach(r => {
+            gtB2B += r.B2B;
+            gtB2CL += r.B2CL;
+            gtB2CS += r.B2CS;
+            gtTax += r.Taxable;
+            gtIG += r.IGST;
+            gtCG += r.CGST;
+            gtSG += r.SGST;
+            gtTotal += r.Total;
+
+            tableBody.innerHTML += `<tr><td><strong>${r.Month}</strong></td><td>${r.B2B.toFixed(2)}</td><td>${r.B2CL.toFixed(2)}</td><td>${r.B2CS.toFixed(2)}</td><td>${r.Taxable.toFixed(2)}</td><td>${r.IGST.toFixed(2)}</td><td>${r.CGST.toFixed(2)}</td><td>${r.SGST.toFixed(2)}</td><td style="font-weight:bold;">${r.Total.toFixed(2)}</td></tr>`;
+        });
+
+        tableFooter.innerHTML = `<tr><td><strong>OVERALL FY</strong></td><td>${gtB2B.toFixed(2)}</td><td>${gtB2CL.toFixed(2)}</td><td>${gtB2CS.toFixed(2)}</td><td>${gtTax.toFixed(2)}</td><td>${gtIG.toFixed(2)}</td><td>${gtCG.toFixed(2)}</td><td>${gtSG.toFixed(2)}</td><td style="font-weight:bold; color:var(--primary)">${gtTotal.toFixed(2)}</td></tr>`;
+        return;
+    }
+
+    typeSelector.style.display = 'none';
+    typeLabel.style.display = 'none';
+
+    const dataToRender = globalDataByMonth[selMonth] || [];
+    tableHead.innerHTML = `<tr><th>Type</th><th>Invoice</th><th>Date</th><th>Party Name</th><th>GSTIN</th><th>Taxable</th><th>IGST</th><th>CGST</th><th>SGST</th><th>Total</th></tr>`;
+
+    let sumTaxable = 0, sumIgst = 0, sumCgst = 0, sumSgst = 0, sumTotal = 0;
+    dataToRender.forEach(t => {
+        sumTaxable += t.Taxable;
+        sumIgst += t.IGST;
+        sumCgst += t.CGST;
+        sumSgst += t.SGST;
+        sumTotal += t.Total;
+
+        tableBody.innerHTML += `<tr><td>${t.Type}</td><td>${t.Invoice}</td><td>${t.DisplayDate}</td><td>${t.PartyName}</td><td>${t.GSTIN}</td><td>${t.Taxable.toFixed(2)}</td><td>${t.IGST.toFixed(2)}</td><td>${t.CGST.toFixed(2)}</td><td>${t.SGST.toFixed(2)}</td><td>${t.Total.toFixed(2)}</td></tr>`;
+    });
+
+    tableFooter.innerHTML = `<tr><td colspan="5" style="text-align:right;"><strong>TOTAL:</strong></td><td>${sumTaxable.toFixed(2)}</td><td>${sumIgst.toFixed(2)}</td><td>${sumCgst.toFixed(2)}</td><td>${sumSgst.toFixed(2)}</td><td style="font-weight:bold; color:var(--primary)">${sumTotal.toFixed(2)}</td></tr>`;
+}
+
+async function handleFiles(files) {
+    try {
+        errorMsg.textContent = '';
+        loadingIndicator.style.display = 'block';
+        resultsDiv.style.display = 'none';
+        controlsBar.style.display = 'none';
+
+        const allFiles = Array.from(files || []);
+        const jsonFiles = allFiles.filter(f => f.name.toLowerCase().endsWith('.json'));
+
+        if (jsonFiles.length === 0) {
+            throw new Error('Please upload valid JSON files.');
+        }
+
+        await processGSTR1Files(jsonFiles);
+
+        if (Object.keys(globalDataByMonth).length === 0) {
+            throw new Error('No valid data found in the files.');
+        }
+
+        updateDropdown();
+        renderView();
+        controlsBar.style.display = 'flex';
+        resultsDiv.style.display = 'block';
+        dropZone.style.marginBottom = '0.5rem';
+        dropZone.style.padding = '1.5rem';
+    } catch (err) {
+        console.error('Upload error:', err);
+        errorMsg.textContent = err.message || 'Error while processing files.';
+    } finally {
+        loadingIndicator.style.display = 'none';
+    }
+}
+
+function bindUploadZone() {
+    if (!dropZone || !fileInput) {
+        console.error('dropZone or fileInput not found');
+        return;
+    }
+
+    dropZone.addEventListener('click', () => {
+        fileInput.click();
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.add('dragover');
+        });
+    });
+
+    ['dragleave', 'dragend'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.remove('dragover');
+        });
+    });
+
+    dropZone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('dragover');
+
+        const files = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files : null;
+        if (!files || !files.length) return;
+
+        try {
+            const dt = new DataTransfer();
+            Array.from(files).forEach(file => dt.items.add(file));
+            fileInput.files = dt.files;
+        } catch (err) {}
+
+        await handleFiles(files);
+    });
+
+    fileInput.addEventListener('change', async (e) => {
+        const files = e.target.files;
+        if (!files || !files.length) return;
+        await handleFiles(files);
+    });
+}
+
+monthSelector.addEventListener('change', renderView);
+typeSelector.addEventListener('change', renderView);
+
+btnRefreshNames.addEventListener('click', async () => {
+    try {
+        await refreshNamesFromDB();
+        alert('Names refreshed successfully.');
+    } catch (err) {
+        alert(err.message);
+    }
+});
+
+btnCopyMissing.addEventListener('click', async () => {
+    const missing = getMissingGSTINs();
+    if (!missing.length) {
+        alert('No missing GSTINs found.');
+        return;
+    }
+    await navigator.clipboard.writeText(missing.join('\\n'));
+    alert('Missing GSTINs copied.');
+});
+
+btnDownloadMissingExcel.addEventListener('click', () => {
+    const missing = getMissingGSTINs();
+    if (!missing.length) {
+        alert('No missing GSTINs found.');
+        return;
+    }
+
+    const ws = XLSX.utils.json_to_sheet(missing.map(g => ({ GSTIN: g })));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Missing GSTINs');
+    XLSX.writeFile(wb, 'Missing_GSTINs.xlsx');
+});
+
+btnImportNames.addEventListener('click', () => importNamesInput.click());
+
+importNamesInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    try {
+        await importNamesFile(file);
+        alert('GST names imported successfully.');
+    } catch (err) {
+        alert(err.message);
+    } finally {
+        e.target.value = '';
+    }
+});
+
+btnSavePastedNames.addEventListener('click', async () => {
+    try {
+        await savePastedNames();
+        alert('GST names saved successfully.');
+    } catch (err) {
+        alert(err.message);
+    }
+});
+
+btnUnifiedXML.addEventListener('click', () => {
+    let exportData = [];
+    let filename = '';
+
+    if (monthSelector.value === 'CONSOLIDATED') {
+        exportData = getAllTransactions();
+        filename = `Tally_Import_Consolidated_FY_${globalFY}.xml`;
+    } else {
+        exportData = globalDataByMonth[monthSelector.value] || [];
+        filename = `Tally_Import_${monthSelector.value.replace(/\\s+/g, '_')}.xml`;
+    }
+
+    const xmlString = generateTallyXML(exportData);
+    const blob = new Blob([xmlString], { type: 'application/xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+});
+
+btnExcel.addEventListener('click', () => {
+    const selMonth = monthSelector.value;
+    const selType = typeSelector.value;
+    let dataToExport = [];
+    let filename = '';
+
+    if (selMonth === 'CONSOLIDATED') {
+        filename = selType === 'ALL' ? `GSTR1_FY_Summary_${globalFY}.xlsx` : `GSTR1_FY_Summary_${selType}_${globalFY}.xlsx`;
+        dataToExport = getConsolidatedSummaryRows(selType).map(r => ({
+            'Month': r.Month,
+            'B2B Total': r.B2B,
+            'B2C Large Total': r.B2CL,
+            'B2C Small Total': r.B2CS,
+            'Taxable Base': r.Taxable,
+            'IGST': r.IGST,
+            'CGST': r.CGST,
+            'SGST': r.SGST,
+            'Grand Total': r.Total
+        }));
+    } else {
+        filename = `GSTR1_${selMonth.replace(/\\s+/g, '_')}.xlsx`;
+        const rawData = globalDataByMonth[selMonth] || [];
+        dataToExport = rawData.map(t => ({
+            'Type': t.Type,
+            'Invoice No': t.Invoice,
+            'Date': t.DisplayDate,
+            'Party Name': t.PartyName,
+            'GSTIN': t.GSTIN,
+            'Taxable Amount': t.Taxable,
+            'IGST': t.IGST,
+            'CGST': t.CGST,
+            'SGST': t.SGST,
+            'Total Amount': t.Total
+        }));
+    }
+
+    const ws = XLSX.utils.json_to_sheet(dataToExport);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Report');
+    XLSX.writeFile(wb, filename);
+});
+
+btnFullBillsExcel.addEventListener('click', () => {
+    let rawData = [];
+    let filename = '';
+
+    if (monthSelector.value === 'CONSOLIDATED') {
+        rawData = getAllTransactions();
+        filename = `GSTR1_Full_Bills_FY_${globalFY}.xlsx`;
+    } else {
+        rawData = globalDataByMonth[monthSelector.value] || [];
+        filename = `GSTR1_Full_Bills_${monthSelector.value.replace(/\\s+/g, '_')}.xlsx`;
+    }
+
+    const dataToExport = rawData.map(t => ({
+        'Month': t.Month,
+        'Type': t.Type,
+        'Invoice No': t.Invoice,
+        'Date': t.DisplayDate,
+        'Tally Date': t.TallyDate,
+        'Party Name': t.PartyName,
+        'GSTIN': t.GSTIN,
+        'Taxable Amount': t.Taxable,
+        'IGST': t.IGST,
+        'CGST': t.CGST,
+        'SGST': t.SGST,
+        'Total Amount': t.Total,
+        'Financial Year': t.FY,
+        'Return Period': t.Period
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(dataToExport);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Full Bills');
+    XLSX.writeFile(wb, filename);
+});
+
+bindUploadZone();
+
+give me the plan and the new code and way to get this current objective done
+
+
+
+
+anaysise 2b for any other data, ?
+can we get hsn of each invoice? and all bills should be downloadable , in that the format should be
+date, party, gst no, hsn no, rate of tax, taxable value, igst, cgst, sgst, invoice value
+
+summary report should be in format:
+month, b2b exp, total taxable value, total igst, total cgst, total sgst, total invoice value
+----> for b2b option selected from dropdown option
+
+for export option format will be same but instead of b2b exp it will be export there
+in all bills summary hsn is important
+
+
+while creating xml format , likewise i given in the code earlier if the party does not exits then create the party name , with underhead sundry creditor,
+then for tax amounts in gsrt 2b create 'Input Igst' for IGST and Input Cgst for cgst and Input Sgst for Sgst, so that it will be easy to track by us,
+
+what do u think about these?
+
+
+
+it is not just b2b and exports, there is ammentments, credit note and debit note also rem. that, so u should povide those reports also import details if there is imports and a miselanious report that mensions anything other datain the 2b which we dont know or not shown in report
+
+ok now lets make it happen do it hit the process brain button
+
+
+this is the code currently check and correct and make it effecient with zero cost we dont store any values in this just do the process and just leave giving option to download to user
+
+/**
+ * PROCESS GSTR-2B DATA
+ */
+async function processGSTR2B(files) {
+    globalDataByMonth = {};
+    for (const file of files) {
+        const text = await file.text();
+        const json = JSON.parse(text);
+        const period = json.data.rtnprd; // e.g., 112025
+        const monthLabel = formatMonthLabel(period);
+        
+        if (!globalDataByMonth[monthLabel]) globalDataByMonth[monthLabel] = [];
+
+        const doc = json.data.docdata;
+
+        // Process B2B & RCM
+        if (doc.b2b) {
+            doc.b2b.forEach(sup => {
+                sup.inv.forEach(inv => {
+                    globalDataByMonth[monthLabel].push({
+                        Month: monthLabel,
+                        Section: inv.rev === 'Y' ? 'RCM' : 'B2B',
+                        Party: sup.trdnm || sup.ctin,
+                        GSTIN: sup.ctin,
+                        Invoice: inv.inum,
+                        Date: inv.dt,
+                        Taxable: parseFloat(inv.txval || 0),
+                        IGST: parseFloat(inv.igst || 0),
+                        CGST: parseFloat(inv.cgst || 0),
+                        SGST: parseFloat(inv.sgst || 0),
+                        Total: parseFloat(inv.val || 0),
+                        HSN: "N/A" // 2B JSON does not contain HSN[cite: 1]
+                    });
+                });
+            });
+        }
+
+        // Process Credit/Debit Notes & Amendments
+        ['cdnr', 'cdnra', 'b2ba'].forEach(key => {
+            if (doc[key]) {
+                doc[key].forEach(sup => {
+                    const items = sup.nt || sup.inv;
+                    items.forEach(item => {
+                        globalDataByMonth[monthLabel].push({
+                            Month: monthLabel,
+                            Section: key.toUpperCase(),
+                            Party: sup.trdnm || sup.ctin,
+                            GSTIN: sup.ctin,
+                            Invoice: item.nt_num || item.inum,
+                            Date: item.nt_dt || item.dt,
+                            Taxable: parseFloat(item.txval || 0),
+                            IGST: parseFloat(item.igst || 0),
+                            CGST: parseFloat(item.cgst || 0),
+                            SGST: parseFloat(item.sgst || 0),
+                            Total: parseFloat(item.val || 0),
+                            HSN: "N/A"
+                        });
+                    });
+                });
+            }
+        });
+
+        // Miscellaneous Report (Capturing itcsumm anomalies)
+        if (json.data.itcsumm) {
+            // Logic to check if summary totals match doc totals
+            // If not, add a "MISC_ADJUSTMENT" row
+        }
+    }
+}
+
+/**
+ * GENERATE TALLY XML (PURCHASE VOUCHER)
+ */
+function generateTally2BXML(data) {
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>\\n<ENVELOPE>\\n<HEADER>\\n<VERSION>1</VERSION>\\n<TALLYREQUEST>Import</TALLYREQUEST>\\n<TYPE>Data</TYPE>\\n<ID>Vouchers</ID>\\n</HEADER>\\n<BODY><DATA>\\n`;
+
+    // 1. Party Creation (Sundry Creditors)
+    const parties = [...new Set(data.map(d => d.GSTIN))];
+    parties.forEach(gstin => {
+        const p = data.find(x => x.GSTIN === gstin);
+        xml += `<TALLYMESSAGE xmlns:UDF="TallyUDF">
+            <LEDGER NAME="${escapeXml(p.Party)}" ACTION="Create">
+                <NAME.LIST><NAME>${escapeXml(p.Party)}</NAME></NAME.LIST>
+                <PARENT>Sundry Creditors</PARENT>
+                <PARTYGSTIN>${gstin}</PARTYGSTIN>
+            </LEDGER>
+        </TALLYMESSAGE>\\n`;
+    });
+
+    // 2. Voucher Creation
+    data.forEach(t => {
+        const tDate = t.Date.split('-').reverse().join(''); // YYYYMMDD
+        xml += `<TALLYMESSAGE xmlns:UDF="TallyUDF">
+            <VOUCHER VCHTYPE="Purchase" ACTION="Create">
+                <DATE>${tDate}</DATE>
+                <VOUCHERTYPENAME>Purchase</VOUCHERTYPENAME>
+                <REFERENCE>${escapeXml(t.Invoice)}</REFERENCE>
+                <PARTYLEDGERNAME>${escapeXml(t.Party)}</PARTYLEDGERNAME>
+                <LEDGERENTRIES.LIST> <!-- Credit Party -->
+                    <LEDGERNAME>${escapeXml(t.Party)}</LEDGERNAME>
+                    <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+                    <AMOUNT>${t.Total}</AMOUNT>
+                </LEDGERENTRIES.LIST>
+                <LEDGERENTRIES.LIST> <!-- Debit Purchase -->
+                    <LEDGERNAME>Purchase Account</LEDGERNAME>
+                    <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+                    <AMOUNT>-${t.Taxable}</AMOUNT>
+                </LEDGERENTRIES.LIST>
+                ${t.IGST > 0 ? `<LEDGERENTRIES.LIST><LEDGERNAME>Input Igst</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${t.IGST}</AMOUNT></LEDGERENTRIES.LIST>` : ''}
+                ${t.CGST > 0 ? `<LEDGERENTRIES.LIST><LEDGERNAME>Input Cgst</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${t.CGST}</AMOUNT></LEDGERENTRIES.LIST>` : ''}
+                ${t.SGST > 0 ? `<LEDGERENTRIES.LIST><LEDGERNAME>Input Sgst</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${t.SGST}</AMOUNT></LEDGERENTRIES.LIST>` : ''}
+            </VOUCHER>
+        </TALLYMESSAGE>\\n`;
+    });
+
+    xml += `</DATA></BODY></ENVELOPE>`;
+    return xml;
+}
+
+
+
+lets do it

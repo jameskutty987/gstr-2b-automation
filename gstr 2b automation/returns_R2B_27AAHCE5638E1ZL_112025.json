@@ -1,0 +1,491 @@
+{
+    "data": {
+        "itcsumm": {
+            "itcavl": {
+                "revsup": {
+                    "sgst": 0,
+                    "b2b": {
+                        "sgst": 0,
+                        "txval": 87500,
+                        "cgst": 0,
+                        "cess": 0,
+                        "igst": 4375
+                    },
+                    "txval": 87500,
+                    "cgst": 0,
+                    "cess": 0,
+                    "igst": 4375
+                },
+                "nonrevsup": {
+                    "sgst": 16334.39,
+                    "b2b": {
+                        "sgst": 16334.39,
+                        "txval": 2345862.02,
+                        "cgst": 16334.39,
+                        "cess": 0,
+                        "igst": 389586.38
+                    },
+                    "cgst": 16334.39,
+                    "cess": 0,
+                    "igst": 389586.38
+                }
+            }
+        },
+        "rtnprd": "112025",
+        "docdata": {
+            "b2b": [
+                {
+                    "inv": [
+                        {
+                            "val": 23963,
+                            "sgst": 0,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "a1a8c0473264d4987129b7d04d1fc36f6099a5ffe3858ac9e8215ac4e672bb32",
+                            "txval": 20307.79,
+                            "typ": "R",
+                            "cgst": 0,
+                            "irngendate": "20-11-2025",
+                            "inum": "81/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 3655.4,
+                            "dt": "20-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        }
+                    ],
+                    "trdnm": "NATURAL SLEEP SYSTEMS PRIVATE LIMITED",
+                    "supfildt": "09-12-2025",
+                    "supprd": "112025",
+                    "ctin": "32AAGCN7507A1ZY"
+                },
+                {
+                    "inv": [
+                        {
+                            "val": 5546,
+                            "sgst": 423,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "txval": 4700,
+                            "typ": "R",
+                            "cgst": 423,
+                            "inum": "4145",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 0,
+                            "dt": "02-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27"
+                        }
+                    ],
+                    "trdnm": "SHUBHAM ELECTRICALS",
+                    "supfildt": "08-12-2025",
+                    "supprd": "112025",
+                    "ctin": "27ADLPJ5466F1ZB"
+                },
+                {
+                    "inv": [
+                        {
+                            "val": 30090,
+                            "sgst": 2295,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "334cc30934c9943cd73fa77441a2aa6c4b983c2bcc41f490679fd0b78c28254f",
+                            "txval": 25500,
+                            "typ": "R",
+                            "cgst": 2295,
+                            "irngendate": "14-11-2025",
+                            "inum": "1810/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 0,
+                            "dt": "04-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        },
+                        {
+                            "val": 60180,
+                            "sgst": 4590,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "2ecfd4caabbc22de3b2b86a5d091ec70575116750cd2673bd16b7528db2076f5",
+                            "txval": 51000,
+                            "typ": "R",
+                            "cgst": 4590,
+                            "irngendate": "14-11-2025",
+                            "inum": "1811/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 0,
+                            "dt": "04-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        },
+                        {
+                            "val": 60180,
+                            "sgst": 4590,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "9c02860a8389426aff461d965942a62292a3f119833f18e80c17f3b6f6fe7f57",
+                            "txval": 51000,
+                            "typ": "R",
+                            "cgst": 4590,
+                            "irngendate": "14-11-2025",
+                            "inum": "1812/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 0,
+                            "dt": "04-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        }
+                    ],
+                    "trdnm": "BHUMI PACKAGING",
+                    "supfildt": "09-12-2025",
+                    "supprd": "112025",
+                    "ctin": "27AABPM3462D1Z0"
+                },
+                {
+                    "inv": [
+                        {
+                            "val": 16166,
+                            "sgst": 1233,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "txval": 13700,
+                            "typ": "R",
+                            "cgst": 1233,
+                            "inum": "78/2025",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 0,
+                            "dt": "17-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27"
+                        }
+                    ],
+                    "trdnm": "NAVKAR FURNITURE",
+                    "supfildt": "11-12-2025",
+                    "supprd": "112025",
+                    "ctin": "27ASNPV2246G1ZC"
+                },
+                {
+                    "inv": [
+                        {
+                            "val": 40811,
+                            "sgst": 0,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "txval": 34586,
+                            "typ": "R",
+                            "cgst": 0,
+                            "inum": "42",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 6225.48,
+                            "dt": "20-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27"
+                        },
+                        {
+                            "val": 136960,
+                            "sgst": 0,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "txval": 116068,
+                            "typ": "R",
+                            "cgst": 0,
+                            "inum": "RL/16",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 20892.24,
+                            "dt": "26-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27"
+                        }
+                    ],
+                    "trdnm": "SIGNATURE LATEX PRIVATE LIMITED",
+                    "supfildt": "11-12-2025",
+                    "supprd": "112025",
+                    "ctin": "32ABMCS1479B1ZG"
+                },
+                {
+                    "inv": [
+                        {
+                            "val": 43000,
+                            "sgst": 0,
+                            "rev": "Y",
+                            "itcavl": "Y",
+                            "txval": 43000,
+                            "typ": "R",
+                            "cgst": 0,
+                            "inum": "SMRC0802/2025-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 2150,
+                            "dt": "14-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27"
+                        },
+                        {
+                            "val": 44500,
+                            "sgst": 0,
+                            "rev": "Y",
+                            "itcavl": "Y",
+                            "txval": 44500,
+                            "typ": "R",
+                            "cgst": 0,
+                            "inum": "SMRC0827/2025-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 2225,
+                            "dt": "25-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27"
+                        }
+                    ],
+                    "trdnm": "SIVA MURUGA ROAD CARRIERS",
+                    "supfildt": "11-12-2025",
+                    "supprd": "112025",
+                    "ctin": "32MYIPS2847H1ZW"
+                },
+                {
+                    "inv": [
+                        {
+                            "val": 42000,
+                            "sgst": 3203.39,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "txval": 35593.23,
+                            "typ": "R",
+                            "cgst": 3203.39,
+                            "inum": "BC/25-26/0114",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 0,
+                            "dt": "21-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27"
+                        }
+                    ],
+                    "trdnm": "BHAVIK COMPUTERS",
+                    "supfildt": "10-12-2025",
+                    "supprd": "112025",
+                    "ctin": "27GKOPB0151H1ZB"
+                },
+                {
+                    "inv": [
+                        {
+                            "val": 585556,
+                            "sgst": 0,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "2e47d2efb965f650fc2938ff5cbbf6624d24a00c5d2a8ffd0ca0ec78afd83000",
+                            "txval": 496234,
+                            "typ": "R",
+                            "cgst": 0,
+                            "irngendate": "07-11-2025",
+                            "inum": "VF/738/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 89322.12,
+                            "dt": "07-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        },
+                        {
+                            "val": 29105,
+                            "sgst": 0,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "687dcc042e5cd0b6fe6fe1e72615ea5f0ef9f53af7a2b95cf8b0761006da2a0a",
+                            "txval": 24665,
+                            "typ": "R",
+                            "cgst": 0,
+                            "irngendate": "11-11-2025",
+                            "inum": "VF/743/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 4439.7,
+                            "dt": "11-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        },
+                        {
+                            "val": 11893,
+                            "sgst": 0,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "37a3b9fa4a51b7f981d1bebc7a90f5fdcc1166d43e449ccb323dbe2dacff227d",
+                            "txval": 10079,
+                            "typ": "R",
+                            "cgst": 0,
+                            "irngendate": "17-11-2025",
+                            "inum": "VF/766/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 1814.22,
+                            "dt": "17-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        },
+                        {
+                            "val": 1018958,
+                            "sgst": 0,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "7dd939040b4435f32cdd5c7d70776e0a6f99e47a69b0618cd9fbea966555c51c",
+                            "txval": 863524,
+                            "typ": "R",
+                            "cgst": 0,
+                            "irngendate": "20-11-2025",
+                            "inum": "VF/774/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 155434.32,
+                            "dt": "20-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        },
+                        {
+                            "val": 706708,
+                            "sgst": 0,
+                            "rev": "N",
+                            "itcavl": "Y",
+                            "irn": "060c8b34ca306eb4674a84bab12b3c0192d5c868a3c471626272a3465fddb643",
+                            "txval": 598905,
+                            "typ": "R",
+                            "cgst": 0,
+                            "irngendate": "26-11-2025",
+                            "inum": "VF/789/25-26",
+                            "rsn": "",
+                            "cess": 0,
+                            "igst": 107802.9,
+                            "dt": "26-11-2025",
+                            "imsStatus": "N",
+                            "pos": "27",
+                            "srctyp": "E-Invoice"
+                        }
+                    ],
+                    "trdnm": "VAZHAYIL FOAM PRIVATE LIMITED",
+                    "supfildt": "11-12-2025",
+                    "supprd": "112025",
+                    "ctin": "32AAJCV4084D1ZF"
+                }
+            ]
+        },
+        "gendt": "14-12-2025",
+        "gstin": "27AAHCE5638E1ZL",
+        "version": "1.0",
+        "cpsumm": {
+            "b2b": [
+                {
+                    "sgst": 11475,
+                    "ttldocs": 3,
+                    "trdnm": "BHUMI PACKAGING",
+                    "supprd": "112025",
+                    "supfildt": "09-12-2025",
+                    "txval": 127500,
+                    "ctin": "27AABPM3462D1Z0",
+                    "cgst": 11475,
+                    "cess": 0,
+                    "igst": 0
+                },
+                {
+                    "sgst": 423,
+                    "ttldocs": 1,
+                    "trdnm": "SHUBHAM ELECTRICALS",
+                    "supprd": "112025",
+                    "supfildt": "08-12-2025",
+                    "txval": 4700,
+                    "ctin": "27ADLPJ5466F1ZB",
+                    "cgst": 423,
+                    "cess": 0,
+                    "igst": 0
+                },
+                {
+                    "sgst": 3203.39,
+                    "ttldocs": 1,
+                    "trdnm": "BHAVIK COMPUTERS",
+                    "supprd": "112025",
+                    "supfildt": "10-12-2025",
+                    "txval": 35593.23,
+                    "ctin": "27GKOPB0151H1ZB",
+                    "cgst": 3203.39,
+                    "cess": 0,
+                    "igst": 0
+                },
+                {
+                    "sgst": 0,
+                    "ttldocs": 5,
+                    "trdnm": "VAZHAYIL FOAM PRIVATE LIMITED",
+                    "supprd": "112025",
+                    "supfildt": "11-12-2025",
+                    "txval": 1993407,
+                    "ctin": "32AAJCV4084D1ZF",
+                    "cgst": 0,
+                    "cess": 0,
+                    "igst": 358813.26
+                },
+                {
+                    "sgst": 0,
+                    "ttldocs": 1,
+                    "trdnm": "NATURAL SLEEP SYSTEMS PRIVATE LIMITED",
+                    "supprd": "112025",
+                    "supfildt": "09-12-2025",
+                    "txval": 20307.79,
+                    "ctin": "32AAGCN7507A1ZY",
+                    "cgst": 0,
+                    "cess": 0,
+                    "igst": 3655.4
+                },
+                {
+                    "sgst": 0,
+                    "ttldocs": 2,
+                    "trdnm": "SIGNATURE LATEX PRIVATE LIMITED",
+                    "supprd": "112025",
+                    "supfildt": "11-12-2025",
+                    "txval": 150654,
+                    "ctin": "32ABMCS1479B1ZG",
+                    "cgst": 0,
+                    "cess": 0,
+                    "igst": 27117.72
+                },
+                {
+                    "sgst": 1233,
+                    "ttldocs": 1,
+                    "trdnm": "NAVKAR FURNITURE",
+                    "supprd": "112025",
+                    "supfildt": "11-12-2025",
+                    "txval": 13700,
+                    "ctin": "27ASNPV2246G1ZC",
+                    "cgst": 1233,
+                    "cess": 0,
+                    "igst": 0
+                },
+                {
+                    "sgst": 0,
+                    "ttldocs": 2,
+                    "trdnm": "SIVA MURUGA ROAD CARRIERS",
+                    "supprd": "112025",
+                    "supfildt": "11-12-2025",
+                    "txval": 87500,
+                    "ctin": "32MYIPS2847H1ZW",
+                    "cgst": 0,
+                    "cess": 0,
+                    "igst": 4375
+                }
+            ]
+        }
+    },
+    "chksum": "58be23a7a690113705cf8a7407733fbcee4feea58333f51749478ef51f22f6b0"
+}
